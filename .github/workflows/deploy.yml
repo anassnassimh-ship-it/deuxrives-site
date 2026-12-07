@@ -18,6 +18,29 @@ jobs:
           grep -q 'GitHub, Inc.' out/index.html
           [ -f out/CNAME ] || echo www.deuxriveshospitality.com > out/CNAME
           touch out/.nojekyll
+      - name: Ajouter le portfolio
+        run: |
+          mkdir pf
+          unzip -q Portfolio-interactif-Deux-Rives.zip -d pf
+          rm -rf out/portfolio
+          cp -r pf/portfolio out/portfolio
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('out/index.html')
+          html = p.read_text(encoding='utf-8')
+          if 'id="portfolio"' not in html:
+              bloc = pathlib.Path('pf/rubrique-portfolio.html').read_text(encoding='utf-8').strip()
+              s = html.find('<!-- RUBRIQUE')
+              if s >= 0:
+                  e = html.index('-->', s) + 3
+                  html = html[:s] + bloc + html[e:]
+              else:
+                  c = html.index('<section id="contact"')
+                  html = html[:c] + bloc + '\n\n' + html[c:]
+              p.write_text(html, encoding='utf-8')
+          PY
+          grep -q 'id="portfolio"' out/index.html
+          test -f out/portfolio/index.html
       - name: Publier sur la branche site
         run: |
           cd out
