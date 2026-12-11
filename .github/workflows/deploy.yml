@@ -5,6 +5,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: publication-site
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -12,35 +15,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Extraire le site
         run: |
+          # Publie la version la plus recente : Deux-Rives-Hospitality-site-vN.zip
+          # (a defaut, l'ancienne archive site-deuxrives.zip)
+          ZIP=$(ls Deux-Rives-Hospitality-site-v*.zip 2>/dev/null | sort -V | tail -n 1)
+          [ -n "$ZIP" ] || ZIP=site-deuxrives.zip
+          echo "Archive publiee : $ZIP"
           mkdir out
-          unzip -q site-deuxrives.zip -d out
-          grep -q '4820' out/index.html || sed -i 's|San Francisco, CA 94107, États-Unis.|San Francisco, CA 94107, États-Unis. Tél.\&nbsp;: +1\&nbsp;877\&nbsp;448\&nbsp;4820.|' out/index.html
+          unzip -q "$ZIP" -d out
+          test -f out/index.html
           grep -q 'GitHub, Inc.' out/index.html
           [ -f out/CNAME ] || echo www.deuxriveshospitality.com > out/CNAME
           touch out/.nojekyll
-      - name: Ajouter le portfolio
-        run: |
-          mkdir pf
-          unzip -q Portfolio-interactif-Deux-Rives.zip -d pf
-          rm -rf out/portfolio
-          cp -r pf/portfolio out/portfolio
-          python3 - <<'PY'
-          import pathlib
-          p = pathlib.Path('out/index.html')
-          html = p.read_text(encoding='utf-8')
-          if 'id="portfolio"' not in html:
-              bloc = pathlib.Path('pf/rubrique-portfolio.html').read_text(encoding='utf-8').strip()
-              s = html.find('<!-- RUBRIQUE')
-              if s >= 0:
-                  e = html.index('-->', s) + 3
-                  html = html[:s] + bloc + html[e:]
-              else:
-                  c = html.index('<section id="contact"')
-                  html = html[:c] + bloc + '\n\n' + html[c:]
-              p.write_text(html, encoding='utf-8')
-          PY
-          grep -q 'id="portfolio"' out/index.html
-          test -f out/portfolio/index.html
       - name: Publier sur la branche site
         run: |
           cd out
